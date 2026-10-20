@@ -3,7 +3,7 @@
 # Bouncing2D with WorkshopC
 A demo of using WorkshopC to make an app of bouncing objects.
 
-**[WorkshopC](https://github.com/CrucibleC/WorkshopC)** · **[Uppercase tags version](https://github.com/CrucibleC/Bouncing2D-with-WorkshopC/tree/uppercase-tags)**
+**[WorkshopC](https://github.com/CrucibleC/WorkshopC)** · **[Lowercase tags version](https://github.com/CrucibleC/Bouncing2D-with-WorkshopC/tree/main)**
 
 The point of this project is to show what a C codebase can look like when it is written with WorkshopC: explicit ownership, RAII lifetimes, null safety, and sized buffers, checked by the analyzer on every change.
 
