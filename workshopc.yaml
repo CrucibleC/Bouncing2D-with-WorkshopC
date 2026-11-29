@@ -107,6 +107,21 @@ rules:
     raii_standardized_destroy_definitions: true
     free_struct_creator_suffix: _init
 
+  # Lightweight struct resource management rule - an alternative to the above rule (data struct and owning struct)
+  lightweight_struct_resource_management:
+    level: Off
+    lightweight_data_struct_default_creator_suffix: _default
+    allow_lightweight_pod_zero_init: false
+    lightweight_owning_struct_creator_suffix: _alloc
+    demand_lightweight_owning_struct_zero_init: false
+    lightweight_owning_struct_copy_suffix: _copy
+    lightweight_owning_struct_function_return_type: bool
+    lightweight_owning_struct_destroyer_suffix: _free
+    lightweight_owning_struct_destroy_in_reverse_order: true
+    lightweight_owning_struct_standardized_lifecycle_definitions: true
+    allow_global_lightweight_owning_struct_variables: false
+    lightweight_owning_struct_has_alternative_private_fields: true
+
   # Interfaces rule - standardizes the layout of interfaces and their vtables
   interfaces:
     level: Error
