@@ -6,6 +6,8 @@ name: CI
 # Then, once all tests pass, builds the Release executables with the real SDL3 window, statically
 # linked, and uploads them as the artifacts bouncing2d-linux and bouncing2d-windows.
 # On main, the publish job then replaces the one GitHub release, "latest", with them.
+# The web job builds the same program for the browser (artifact bouncing2d-web), and on main the
+# pages job puts it live on GitHub Pages (Settings > Pages > Source must be "GitHub Actions").
 
 on:
   push:
@@ -164,6 +166,83 @@ jobs:
           name: ${{ matrix.artifact }}
           path: dist/
           if-no-files-found: error
+
+  # The browser version: the SDL3 window compiled to WebAssembly with Emscripten, plus its page.
+  # Every branch builds it, so a change that breaks it shows up before it reaches main
+  web:
+    name: Web (Emscripten)
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    env:
+      EMSDK_VERSION: 7.0.5
+    steps:
+      - name: Check out Bouncing2D
+        uses: actions/checkout@v4
+
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Install Emscripten
+        run: |
+          git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+
+      - name: Configure (Release, SDL3)
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcmake cmake -S . -B build/web -G Ninja -DCMAKE_BUILD_TYPE=Release -DBOUNCING2D_SDL=ON
+
+      - name: Build
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          cmake --build build/web --target bouncing2d
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp web/index.html build/web/bouncing2d.js build/web/bouncing2d.wasm LICENSE NOTICE dist/
+          cp build/web/_deps/sdl3-src/LICENSE.txt dist/LICENSE-SDL3.txt
+          ls -l dist
+
+      - name: Upload the web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: bouncing2d-web
+          path: dist/
+          if-no-files-found: error
+
+  # Main only: puts the web build live. When anything before it fails, the last version stays up
+  pages:
+    name: Publish to GitHub Pages
+    needs: web
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write      # deploy to Pages
+      id-token: write   # prove to Pages that the deployment comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: publish-pages
+      cancel-in-progress: false
+
+    steps:
+      - name: Download the web build
+        uses: actions/download-artifact@v4
+        with:
+          name: bouncing2d-web
+          path: site
+
+      - name: Package for Pages
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5
 
   # Main only: replaces the one release, "latest", with this build. A release needs a tag, so the
   # tag "latest" is moved along with it; there is never more than one release or tag

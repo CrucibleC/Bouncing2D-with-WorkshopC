@@ -23,6 +23,7 @@ HammerC tests. Test files mirror the layout of `src/`: the tests for `src/core/t
 - `core/spheres.test.c`: `core_spheres`: make and resize (up, down, same stride) zero everything, a too-big resize changes nothing, array alignment and spacing, independent arrays, `get`, copy/move, count 0, views going stale after resize, move and destroy (empty views never are).
 - `core/sprite_batch.test.c`: quad corners, colors, uv, indices, `update`, the minimum radius, a count mismatch, 10 000 spheres, the circle texture's alpha.
 - `core/window_mock.test.c`: the mock window: size and headless, events in order and resize, the 64-event queue, the quit after the frame limit (once), per-frame draw statistics, the 60 Hz fake clock.
+- `core/window_sdl.test.md`: no automated tests (needs a display or a browser); what to check by hand.
 - `data/bounds.test.c`: `data_bounds_pod`.
 - `data/input_event.test.c`: `data_input_event_pod`.
 - `data/rgba.test.c`: `data_rgba_pod`.

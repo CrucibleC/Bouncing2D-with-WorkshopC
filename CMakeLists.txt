@@ -7,7 +7,9 @@ set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)        # needed by WorkshopC; only Makefile and Ninja generators write it
 
 # The real SDL3 window. Off everywhere except CI release builds: local builds and every test use
-# the headless mock window (src/core/window_mock.c) and never fetch, compile or link SDL
+# the headless mock window (src/core/window_mock.c) and never fetch, compile or link SDL.
+# With Emscripten (emcmake cmake ... -DBOUNCING2D_SDL=ON) it is the web build: bouncing2d.js and
+# bouncing2d.wasm, loaded by web/index.html
 option(BOUNCING2D_SDL "Build the real SDL3 window instead of the headless mock" OFF)
 
 # Runtime checks for test runs (build.py --test builds a sanitized Debug copy; CI tests use it):
@@ -81,9 +83,12 @@ target_include_directories(bouncing2d_lib PUBLIC src include include/workshopc)
 target_compile_options(bouncing2d_lib PRIVATE ${BOUNCING2D_WARNINGS})
 
 # sqrt and the other <math.h> functions live in libm on Linux; Windows has them in its C runtime
-find_library(MATH_LIBRARY m)
-if(MATH_LIBRARY)
-    target_link_libraries(bouncing2d_lib PUBLIC ${MATH_LIBRARY})
+# (and Emscripten links them by itself)
+if(NOT EMSCRIPTEN)
+    find_library(MATH_LIBRARY m)
+    if(MATH_LIBRARY)
+        target_link_libraries(bouncing2d_lib PUBLIC ${MATH_LIBRARY})
+    endif()
 endif()
 
 # The headless window: every build without SDL and every test runner
@@ -108,7 +113,11 @@ if(BOUNCING2D_SDL)
     FetchContent_Declare(SDL3
         URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz
         URL_HASH SHA256=9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3)
+    if(EMSCRIPTEN)
+        set(CMAKE_C_EXTENSIONS ON)    # SDL's web code uses EM_ASM, which strict -std=c11 rejects
+    endif()
     FetchContent_MakeAvailable(SDL3)
+    set(CMAKE_C_EXTENSIONS OFF)
 
     add_library(bouncing2d_window_sdl OBJECT src/core/window_sdl.c)
     target_link_libraries(bouncing2d_window_sdl PUBLIC bouncing2d_lib SDL3::SDL3-static)
@@ -119,7 +128,21 @@ if(BOUNCING2D_SDL)
     # MinGW: libgcc and winpthread too (only Windows' own DLLs remain).
     # Linux: libgcc; glibc and the desktop's display/GPU libraries (which SDL loads at runtime)
     # come from the system, as they must
-    if(MINGW)
+    # Web: the browser is the system
+    if(EMSCRIPTEN)
+        # - ASYNCIFY: the frame loop can pause for the browser (core_window_present). That pause is
+        #   only reached through direct calls, so code behind function pointers stays untouched
+        # - ALLOW_MEMORY_GROWTH: a million bodies need far more than the default; malloc returns
+        #   NULL when the browser refuses
+        # - STACK_SIZE: the default 64 KiB is small, and overflowing it is silent
+        target_link_options(bouncing2d PRIVATE
+            -sASYNCIFY=1
+            -sASYNCIFY_IGNORE_INDIRECT=1
+            -sASYNCIFY_STACK_SIZE=65536
+            -sALLOW_MEMORY_GROWTH=1
+            -sSTACK_SIZE=1048576
+            -sENVIRONMENT=web)
+    elseif(MINGW)
         target_link_options(bouncing2d PRIVATE -static)
     elseif(UNIX)
         target_link_options(bouncing2d PRIVATE -static-libgcc)

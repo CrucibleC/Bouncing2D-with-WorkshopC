@@ -5,6 +5,8 @@
 //
 // Sizes and positions are in pixels of the drawable area (SDL's "render output"), so a high-DPI
 // display gets its full resolution; mouse positions are converted to the same pixels.
+//
+// The web build (Emscripten) uses this file too: the window is the page's canvas (web/index.html).
 #include "core/window.h"
 
 #include <inttypes.h>
@@ -12,6 +14,9 @@
 #define SDL_MAIN_HANDLED   // main.c keeps its own main: only declare SDL_SetMainReady
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/em_js.h>
+#endif
 
 #include "util/log.h"
 #include "workshopc_tags.h"
@@ -31,6 +36,15 @@ struct core_window_impl
     u32 height;
 };
 
+#if defined(__EMSCRIPTEN__)
+// Hands control to the browser until it is ready for the next frame: the page can't draw or take
+// input while C code runs. Asyncify (CMakeLists.txt) lets the frame loop pause here and carry on.
+// It must only be reached through direct calls, never a function pointer (ASYNCIFY_IGNORE_INDIRECT)
+EM_ASYNC_JS(void, core_window_web_wait_frame, (void), {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+})
+#endif
+
 static core_window_impl* core_window_get_impl(borrows massive core_window* self)
 {
     return memory_block_data(&self->impl);
@@ -44,6 +58,12 @@ static const core_window_impl* core_window_get_const_impl(massive const core_win
 static status core_window_sdl_init(void)
 {
     SDL_SetMainReady();
+#if defined(__EMSCRIPTEN__)
+    // core_window_present waits for the browser itself, in step with the display; SDL's own wait isn't
+    (void)SDL_SetHint(SDL_HINT_EMSCRIPTEN_ASYNCIFY, "0");
+    // No keyboard: Esc would quit and leave a dead page, and SDL would block browser keys such as F5
+    (void)SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#none");
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
         UTIL_LOG_ERROR("SDL_Init failed: %s", SDL_GetError());
@@ -346,6 +366,9 @@ void core_window_present(borrows massive core_window* self)
         return;
     }
     (void)SDL_RenderPresent(impl->renderer);
+#if defined(__EMSCRIPTEN__)
+    core_window_web_wait_frame();
+#endif
     if ((SDL_GetWindowFlags(impl->window) & SDL_WINDOW_MINIMIZED) != 0)
     {
         SDL_Delay(MINIMIZED_DELAY_MS);
